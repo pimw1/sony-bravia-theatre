@@ -144,8 +144,7 @@ gcc -Wall -Werror -Icommon sony_bravia_theatre.c -o build/sony-bravia-theatre
 python3 test_fake_quad.py build/sony-bravia-theatre build/test
 ```
 
-Power, volume steps, both inputs and all levels and settings in the table above were also tested on a real Quad with
-Harmony-NG 4.1.0, with earlier builds of this plugin.
+Power, volume steps, both inputs and all levels and settings in the table above were also tested on a real Sony BRAVIA Theatre Quad.
 
 ## Acknowledgements
 
