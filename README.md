@@ -148,8 +148,7 @@ gcc -Wall -Werror -Icommon sony_bravia_theatre.c -o build/sony-bravia-theatre
 python3 test_fake_quad.py build/sony-bravia-theatre build/test
 ```
 
-Power, volume steps, both inputs and all levels and settings in the table above were also tested on a real Sony BRAVIA Theatre Quad.
-`Mute` has only been tested against the simulated Quad so far.
+Power, volume steps, mute, both inputs and all levels and settings in the table above were also tested on a real Sony BRAVIA Theatre Quad.
 
 ## Acknowledgements
 
