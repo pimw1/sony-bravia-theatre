@@ -134,7 +134,7 @@ typedef struct {
     int kind, step;
     plg_msg_t m;              /* for the reply */
     int done;                 /* replied; it leaves the queue when no answer is outstanding */
-    int target;               /* the input, or the volume (-1: delta) */
+    int target;               /* the input, or the volume a step goes to (-1: not read yet) */
     int delta;
     int feature;              /* OP_SETTING: which one. With a delta it is a level's step */
     int conflicts;            /* a step: reads contradicted by a notification */
@@ -1002,10 +1002,7 @@ static void dev_command(tquad_t *d, const plg_msg_t *m) {
     else if (plg_streq(c, "PowerOff")) add_op(d, m, OP_OFF, 0, 0);
     else if (plg_streq(c, "InputTV")) add_op(d, m, OP_INPUT, IN_TV, 0);
     else if (plg_streq(c, "InputHDMI")) add_op(d, m, OP_INPUT, IN_HDMI, 0);
-    else if (plg_streq(c, "Volume")) {
-        if (m->value < 0 || m->value > VOLUME_MAX) plg_reply(s_hub, m, 0, "volume out of range");
-        else add_op(d, m, OP_VOLUME, (int)m->value, 0);
-    } else {
+    else {
         printf("[-] " ID ": unknown command '%s'\n", c);
         plg_reply(s_hub, m, 0, "unknown command");
     }

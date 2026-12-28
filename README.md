@@ -1,139 +1,158 @@
-# Sony BRAVIA Theatre (`sony-bravia-theatre`)
+# Sony BRAVIA Theatre for Harmony-NG
 
-Controls Sony BRAVIA Theatre soundbars and home theatre systems over the local network, through their control port
-(TCP 33336). It needs no cloud service and no Sony account. For receivers and soundbars with Sony's Audio Control API,
-see [`sony-audio`](https://github.com/Harmony-NG/harmony-ng-plugins/blob/main/sony-audio/README.md).
+Control Sony BRAVIA Theatre soundbars and home theatre systems. Tested on the Sony BRAVIA Theatre Quad (HT-A9M2), with expected compatibility for BRAVIA Theatre A9, BRAVIA Theatre Bar 8 and BRAVIA Theatre Bar 9. Uses local TCP control port 33336, with live state.
+
+`sony-bravia-theatre` is a plugin for [Harmony-NG](https://github.com/Harmony-NG/harmony-ng).
+
+- [Supported hardware](#supported-hardware)
+- [Commands](#commands)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Set up the device](#set-up-the-device)
+- [How it behaves](#how-it-behaves)
+- [Limitations and security](#limitations-and-security)
+- [Build and test](#build-and-test)
+- [Acknowledgements](#acknowledgements)
+- [Licence](#licence)
+
+## Supported hardware
 
 | Model | Status |
 | --- | --- |
-| BRAVIA Theatre Quad (HT-A9M2) | Tested on the real device, the only one so far |
+| BRAVIA Theatre Quad (HT-A9M2) | Tested on the real device |
 | BRAVIA Theatre A9 (HT-A9) | Expected to work, not tested |
 | BRAVIA Theatre Bar 8 (HT-A8000) | Expected to work, not tested |
 | BRAVIA Theatre Bar 9 (HT-A9000) | Expected to work, not tested |
 
-"The Quad" below is the tested model: how the others behave is not known.
+See below the supported commands.
 
-| Command | What it does |
-| --- | --- |
-| `PowerOn`, `PowerOff` | Turn the Quad on or off, no toggle |
-| `VolumeUp`, `VolumeDown` | One step, repeated while the key is held |
-| `Volume` | Sets the volume, 0 to 100 |
-| `InputTV` | Selects the TV (eARC) connection |
-| `InputHDMI` | Selects the HDMI In connection |
-| `RearLevelUp`, `RearLevelDown` | Rear speaker level, one step, -10 to 10, repeated while the key is held |
-| `BassUp`, `BassDown` | Bass level, one step, -10 to 10 with a subwoofer, repeated while the key is held |
-| `VoiceEnhancerOn`, `VoiceEnhancerOff` | Voice enhancer |
-| `SoundFieldOn`, `SoundFieldOff` | Sound field processing |
-| `NightModeOn`, `NightModeOff` | Night mode |
-| `HdmiCecOn`, `HdmiCecOff` | HDMI-CEC (optional) |
-| `AutoStandbyOn`, `AutoStandbyOff` | Auto standby (optional) |
+## Commands
 
-A new device has all commands but the optional ones: add those from the plugin's list of commands when you need
-them. A device made with the old plugin `sony-theatre-quad` (0.1.3 and older) does not get the new commands: it stays with
-that plugin. See [Moving from `sony-theatre-quad`](#moving-from-sony-theatre-quad).
+A new device has all **Default** commands. **Optional** commands are not on it until you add them from the plugin's
+catalogue, in the device's list of commands.
+
+| Command | What it does | Availability |
+| --- | --- | --- |
+| `PowerOn`, `PowerOff` | Turns the system on or off | Default |
+| `VolumeUp`, `VolumeDown` | Volume, one step; repeats while the key is held | Default |
+| `InputTV` | Selects the TV (eARC) input | Default |
+| `InputHDMI` | Selects the HDMI input | Default |
+| `RearLevelUp`, `RearLevelDown` | Rear speaker level, one step, from -10 to 10; repeats while the key is held | Default |
+| `BassUp`, `BassDown` | Bass level, one step, from -10 to 10 with a [subwoofer](#levels-and-settings); repeats while the key is held | Default |
+| `VoiceEnhancerOn`, `VoiceEnhancerOff` | Voice enhancer on or off | Default |
+| `SoundFieldOn`, `SoundFieldOff` | Sound field on or off | Default |
+| `NightModeOn`, `NightModeOff` | Night mode on or off | Default |
+| `HdmiCecOn`, `HdmiCecOff` | HDMI-CEC on or off | Optional |
+| `AutoStandbyOn`, `AutoStandbyOff` | Auto standby on or off | Optional |
+
+There are no toggles: sending the same On or Off command twice gives the same result.
 
 ## Requirements
 
 - Harmony-NG 4.1.0 or later.
-- The Quad on the same network as the Hub, best with a fixed IP address (a DHCP reservation in the router).
+- The Sony BRAVIA Theatre system should be on the same network as the Hub, best with a fixed IP address (a DHCP reservation in the router).
 - **External control** turned on in Sony's BRAVIA Connect app: **Settings**, **Network settings**.
+
+The plugin needs no Sony account and no cloud service.
+
+## Installation
+
+1. Get the archive for your Hub's platform from the
+   [releases](https://github.com/pimw1/sony-bravia-theatre/releases), once there is one, or [build it](#build-and-test):
+
+   | Hub platform | Archive |
+   | --- | --- |
+   | `v4` | `sony-bravia-theatre-plugin.tar.gz` |
+   | `v4-time64` | `sony-bravia-theatre-plugin-v4-time64.tar.gz` |
+
+   The Hub refuses an archive for the other platform.
+2. In the plugin settings of Harmony-NG, choose **Upload an archive** and select the file.
 
 ## Set up the device
 
-1. Add a device of the type **Sony BRAVIA Theatre** and enter its IP address or host name. Leave the port at
-   33336.
-2. Set **Where its state comes from** to **Its plugin reports it**. Without this, Harmony-NG shows no real state.
-3. Under **Inputs**, add both inputs, with names of your choice: one with the command `InputTV`, one with
-   `InputHDMI`.
-4. Power settings: **Automatic**, **Keep powered on** off, warm-up time 1500 ms.
+1. Add a device of the type **Sony BRAVIA Theatre** and enter its IP address or host name. Leave the port at 33336.
+2. In the device's settings, set **Where its state comes from** to **Its plugin reports it**. Without this, Harmony-NG
+   does not show the real power, volume and input.
+3. Under **Inputs**, add both inputs, with names of your choice: one with the command `InputTV`, one with `InputHDMI`.
+4. For power, choose **Automatic**, leave **Keep powered on** off, and set the warm-up time to 1500 ms.
 
-Everything connected to the TV comes in through **TV (eARC)**. **HDMI** is only the device on the Quad's own HDMI
-input.
+## How it behaves
 
-In an activity, let Harmony-NG turn the Quad on: add the Quad as a device, without a `PowerOn` step or a delay of
-your own. Then add `InputHDMI` as a step that is done **once the device confirms it**.
+The details below were measured on the Quad (HT-A9M2).
 
-## Moving from `sony-theatre-quad`
+### Power, volume and input
 
-`sony-bravia-theatre` replaces `sony-theatre-quad` (0.1.3 and older). For the Hub they are two separate plugins, which
-can be installed side by side. Installing the new one does not update or change the old one, and nothing moves over by
-itself: existing devices and their command assignments stay with `sony-theatre-quad`. To move safely:
+- **Success means checked.** The system also acknowledges commands that it ignores, so a command succeeds only when a
+  fresh read shows its result.
+- **One at a time.** Commands are carried out in order. An input sent after `PowerOn` waits until the system has
+  started, and then 1 second more, because the system often selects TV by itself during a start.
+- **Retries.** `PowerOn` keeps trying for 15 seconds, `PowerOff` for 10 seconds and an input for 4.5 seconds, also over a
+  new connection. The Hub waits 5 seconds for a reply; the reported state still shows a later result.
+- **Standby.** Only `PowerOn` turns the system on. In standby, all commands but `PowerOn` and `PowerOff` fail with
+  `device is in standby`.
+- **Replaced commands.** A later input replaces a different one that is still waiting. `PowerOff` cancels waiting inputs,
+  volume steps and settings.
+- **Live state.** Power, volume and input are reported to Harmony-NG, also when they are changed with Sony's remote or
+  app. The input is empty in standby, during a start, and for other sources such as Spotify, Bluetooth and AirPlay.
 
-1. Install **Sony BRAVIA Theatre** (`sony-bravia-theatre`) next to the old plugin. Do not remove anything yet.
-2. When you are ready to test the new plugin, disable the old one. Its device does not work from then on.
-3. Add a new device of the type **Sony BRAVIA Theatre** and set it up as described above, with the address, state source,
-   inputs and power settings of the old device. Add the optional commands again if you use them. The names of the
-   commands are the same, but their key codes begin with `PLUGIN:sony-bravia-theatre:` instead of
-   `PLUGIN:sony-theatre-quad:`.
-4. Test power, volume, the inputs and a setting.
-5. Change your activities, remote keys, favourites and screen buttons to the new device.
-6. Keep the old plugin and its device until all of this has worked for a while. To go back, disable the new plugin,
-   enable the old one, and change what you moved back to the old device.
-7. Only then delete the old device, and after it uninstall `sony-theatre-quad`.
+### Levels and settings
 
-The Hub refuses to uninstall a plugin that a device still uses, and to delete a device that an activity or a remote key
-still uses. It does not check key layers and the layouts of the web remote: look at those yourself.
+- **Steps only.** The rear and bass levels go up or down by one from their current value, which is read first. If it
+  cannot be read, or keeps changing, nothing is sent and the step fails. At the end of the range, -10 or 10, a further
+  step does nothing and succeeds.
+- **Never sent twice.** If the connection is lost during a step, the plugin only checks the level afterwards. A step that
+  failed may therefore have been made: check before you send it again.
+- **Lower priority.** Power, volume and input go first; a setting waits until none of them is left.
+- **Read when needed.** Settings are read once after a start, and again when the system reports a change or a command
+  changed them. They are not polled.
+- **Subwoofer.** Without one, the bass level has only the values 0, 1 and 2, and a step outside them is expected to fail.
+- **HDMI-CEC.** Turning it off may stop the TV from controlling the volume and power of the system.
+- **Auto standby.** Sony's BRAVIA Connect app can keep showing the old setting after a change. Close the app fully and
+  open it again to see the current one.
 
-## How commands behave
+## Limitations and security
 
-- A command succeeds only when a fresh read shows its result. The Quad also acknowledges commands that it ignores,
-  so its `ACK` is never taken as proof.
-- Commands are carried out one by one. An input behind a `PowerOn` waits for the start and then 1 second more,
-  because the Quad often selects TV by itself when it starts.
-- `PowerOn` keeps trying for 15 seconds, `PowerOff` for 10 seconds and an input for 4.5 seconds, also over a new
-  connection. The Hub listens 5 seconds for a reply; the reported state still shows a later result.
-- Inputs and volume never wake the Quad: in standby they fail with `device is in standby`.
-- A later input replaces a different one that is still waiting. `PowerOff` cancels waiting inputs and volume steps.
-- Off is reported only when a read confirmed it. The input is empty in standby, during a start, and for other
-  sources such as Spotify, Bluetooth and AirPlay.
-
-### Levels and other settings
-
-- A level goes up or down by one from what the Quad says at that moment: each step reads it first, and the next step
-  waits until this one is done. If it cannot be read, or keeps changing while it is read, nothing is sent and the step
-  fails. At -10 and 10 a further step sends nothing and succeeds.
-- A step is sent once at most. When the connection is lost right after that, the plugin only looks whether the level is
-  there. A step that failed can therefore have been made: look before you send it again.
-- There is no command for a certain level: buttons, remote keys and activities cannot pass a number.
-- The other settings have an On and an Off command, no toggle: sent twice, the result is the same.
-- They are read once when the Quad is on, 1 second after it started, and never in standby. After that the plugin
-  reads one only when the Quad notifies another value, because a notification can be late, and does not poll them. After
-  its own change it reads the setting back.
-- Power, volume and input go first: a setting waits until none of them is left. In standby it fails with
-  `device is in standby`, and `PowerOff` cancels the ones that wait. One sent between a `PowerOff` and a `PowerOn` is
-  not kept for after the start: it fails as well.
-- **Subwoofer**: without one, the bass level is only 0, 1 or 2. Any other level proves that there is one, and the
-  plugin's log then says so. 0, 1 or 2 proves nothing. The plugin never changes the bass to find out. Without a
-  subwoofer, a step below 0 or above 2 is expected to fail.
-- HDMI-CEC and auto standby change only when you send their commands. Turning HDMI-CEC off may stop the TV from
-  controlling the volume and power of the Quad.
-- Sony's BRAVIA Connect app can keep showing the old auto standby setting after a change. Close the app fully and open
-  it again to see the real one.
-
-## Known limitations
-
-- Harmony-NG 4.1 has no place for the levels and settings in a device's state: it does not show them. The plugin's log
-  has each change.
-- Not tested on real hardware: long unattended use, HDMI-CEC changing the power or input, `PowerOff` during a longer
-  network outage, a start after a long standby, and the `Volume` command.
-- After an outage of over 10 seconds, `PowerOff` has given up and the Quad stays on.
-- A start of over 15 seconds: `PowerOn` fails.
-- State is sent at most once every 1.1 seconds. After a long outage it can take about a minute to connect again.
-- At most 4 Quads per Hub, and 8 waiting commands per Quad.
-- The control port has no authentication or encryption: with External control on, any device on the network can
-  control the Quad. Never open port 33336 to the internet.
+- State is sent to the Hub at most once every 1.1 seconds. After a long network outage it can take about a minute to
+  connect again.
+- At most 4 systems per Hub, and 8 waiting commands per system.
+- The control port has no authentication or encryption: with External control on, any device on the network can control
+  the system. Never open port 33336 to the internet.
 
 ## Build and test
 
-This repository has the source only, no compiled plugin. With a MIPS cross compiler for the Hub's platform (`v4` or
-`v4-time64`, see [harmony-ng-plugins](https://github.com/Harmony-NG/harmony-ng-plugins)) in `CC`:
+The build needs a big-endian MIPS32 uClibc toolchain from [Bootlin](https://toolchains.bootlin.com/): release 2017.05 for
+`v4`, or 2026.08-1 for `v4-time64`. Set `CROSS` to the path and prefix of its tools:
 
 ```sh
-mkdir -p bin
-$CC -Wall -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -Icommon sony_bravia_theatre.c -o bin/sony_bravia_theatre
+CROSS=/path/to/toolchain/bin/mips-buildroot-linux-uclibc-
 ```
 
-The tests run on a Linux computer and need no Hub or Quad:
+Build and package for `v4`:
+
+```sh
+mkdir -p build/v4/bin dist
+${CROSS}gcc -Wall -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -Icommon \
+    sony_bravia_theatre.c -o build/v4/bin/sony_bravia_theatre
+${CROSS}strip build/v4/bin/sony_bravia_theatre
+cp manifest.json build/v4/
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w \
+    -cf - -C build/v4 manifest.json bin/ | gzip -n -9 > dist/sony-bravia-theatre-plugin.tar.gz
+```
+
+For `v4-time64`, use the other toolchain. The manifest in the archive must also name the platform:
+
+```sh
+mkdir -p build/v4-time64/bin dist
+${CROSS}gcc -Wall -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -Icommon \
+    sony_bravia_theatre.c -o build/v4-time64/bin/sony_bravia_theatre
+${CROSS}strip build/v4-time64/bin/sony_bravia_theatre
+python3 -c 'import json; m = json.load(open("manifest.json")); m["platform"] = "v4-time64"; print(json.dumps(m, indent=2))' \
+    > build/v4-time64/manifest.json
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w \
+    -cf - -C build/v4-time64 manifest.json bin/ | gzip -n -9 > dist/sony-bravia-theatre-plugin-v4-time64.tar.gz
+```
+
+The tests run on a Linux computer against a simulated Quad. They need no Hub and no Sony device:
 
 ```sh
 mkdir -p build
@@ -141,19 +160,21 @@ gcc -Wall -Werror -Icommon sony_bravia_theatre.c -o build/sony-bravia-theatre
 python3 test_fake_quad.py build/sony-bravia-theatre build/test
 ```
 
-## Tests and attribution
+Power, volume steps, both inputs and all levels and settings in the table above were also tested on a real Quad with
+Harmony-NG 4.1.0, with earlier builds of this plugin.
 
-Power, volume and inputs were tested with version 0.1.2 on a real Hub (Harmony-NG 4.1.0, `v4-time64`) and Quad.
-Version 0.2.0 adds the levels and settings, and has the new plugin name. `test_fake_quad.py` tests all of it against a
-fake Quad.
+## Acknowledgements
 
-The levels and settings were also tested on a real Quad, before the plugin was renamed, and all work: rear speaker
-level, bass level, and On and Off of the voice enhancer, sound field, night mode, HDMI-CEC and auto standby.
+Many thanks to [steamEngineer](https://github.com/steamEngineer), the author of
+[bravia-quad-homeassistant](https://github.com/steamEngineer/bravia-quad-homeassistant). That project was an important
+reference for the control protocol of the Sony BRAVIA Theatre Quad and for the implementation of this plugin. No code was
+copied from it.
 
-Copyright (c) 2026 pimw1, MIT licence. The JSON reader is from [`onkyo-eiscp`](https://github.com/Harmony-NG/harmony-ng-plugins/tree/main/onkyo-eiscp) (by rylos), under
-this repository's [LICENSE](LICENSE). The
-[bravia-quad-homeassistant](https://github.com/steamEngineer/bravia-quad-homeassistant) project (MIT) was the
-reference for Sony's protocol; no code was copied from it.
+The JSON reader comes from [`onkyo-eiscp`](https://github.com/Harmony-NG/harmony-ng-plugins/tree/main/onkyo-eiscp) by
+rylos. `common/plugin.h`, `common/events.h` and `fake_ws.py` are unchanged copies from
+[harmony-ng-plugins](https://github.com/Harmony-NG/harmony-ng-plugins) by Harmony-NG Community.
 
-`common/plugin.h`, `common/events.h` and `fake_ws.py` are unchanged copies from
-[harmony-ng-plugins](https://github.com/Harmony-NG/harmony-ng-plugins) (MIT, see [LICENSE](LICENSE)), by its contributors.
+## Licence
+
+MIT, see [LICENSE](LICENSE). Plugin copyright (c) 2026 pimw1; the parts from harmony-ng-plugins are under the copyright in
+that file.

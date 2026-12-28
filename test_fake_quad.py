@@ -38,6 +38,8 @@ class FakeQuad:
         self.off_on_input = False
         self.lose_on = self.lose_on_ack = 0             # so many PowerOn requests lost / carried out without ACK
         self.lose_reads = self.err_reads = 0            # so many reads unanswered / answered ERR
+        self.err_hold = None                            # (from, until): the first ERR to a command's read after from waits until
+        self.held, self.asked_at = [], 0
         self.dead = set()                               # connections that take data and never answer
         self.err_sets = 0                               # so many inputs carried out, but answered ERR
         self.lose_off = self.lose_off_ack = 0           # so many PowerOff requests lost / carried out without ACK
@@ -153,6 +155,7 @@ class FakeQuad:
             if c in self.dead:
                 return
             self.log.append((t0, m['type'], f, m.get('value'), self.s[P]))
+            gap, self.asked_at = t0 - self.asked_at, t0
             if m['type'] == 'set' and f == P and m['value'] == 'on':
                 if self.lose_on:
                     self.lose_on -= 1
@@ -168,7 +171,14 @@ class FakeQuad:
             if m['type'] == 'get' and self.err_reads:
                 self.err_reads -= 1
                 self.reads['ERR'] += 1
-                self.tx(c, {'id': m['id'], 'type': 'result', 'value': 'ERR'})
+                answer = lambda: self.tx(c, {'id': m['id'], 'type': 'result', 'value': 'ERR'})  # noqa: E731
+                # a command reads the power each 100 ms; a status read comes right behind another request
+                if self.err_hold and f == P and t0 >= self.err_hold[0] and gap > 0.05:
+                    until, self.err_hold = self.err_hold[1], None
+                    self.held.append((t0, until))
+                    self.later(max(0, until - t0), answer)
+                else:
+                    answer()
                 return
             if self.mute:
                 self.mute -= 1
@@ -594,9 +604,9 @@ def volume(name):
     b.check('29', b.q.s[V] == 29, b.q.s)
     b.ok('VolumeDown', b.send('VolumeDown'))
     b.check('28', b.q.s[V] == 28, b.q.s)
-    b.ok('Volume 20', b.send('Volume', value=20))
-    b.check('20', b.q.s[V] == 20, b.q.s)
-    b.fails('Volume 101', b.send('Volume', value=101), 'range')
+    b.fails('there is no Volume', b.send('Volume', value=20), 'unknown command')
+    b.check('nothing was sent for it', b.q.s[V] == 28 and len(b.q.sets(V)) == 2, b.q.sets(V))
+    b.q.set(V, 20)
     b.send('VolumeUp', 'press')
     for _ in range(5):
         time.sleep(0.1)
@@ -912,15 +922,31 @@ def limit_silent(name):
     b.end(power_on=len(b.q.sets(P)))
 
 
-def limit_err(name):
+def err_until(b, secs, answer_at):
+    """ERR to every read, and the time of the command, secs from its request, ends at a known point: answer_at
+    seconds from the answer to its last read. The reads are 100 ms apart, so left alone the end can fall
+    between two of them or between a read and its answer, and the reason that is told differs."""
+    wait_for(lambda: b.q.sets(P))
+    end = b.q.sets(P)[0][0] + secs
+    b.q.err_hold = (end - (0.15 if answer_at < 0 else 0.11), end + answer_at)
+    b.q.err_reads = 10 ** 6
+
+
+def limit_err(name, answer_at=-0.05, why='did not turn on'):
+    """ERR to every read, and the time is up between two reads"""
     b = Bench(name, power='off')
     b.q.never_on = True
     t = time.monotonic()
     on, i = pair(b)
-    wait_for(lambda: b.q.sets(P))
-    b.q.err_reads = 10 ** 6
-    limit(b, on, i, t, 'did not turn on', 'refused the status request')
+    err_until(b, 15, answer_at)
+    limit(b, on, i, t, why, 'refused the status request')
+    b.check('the end was where it should be', len(b.q.held) == 1, b.q.held)
     b.end(power_on=1)
+
+
+def limit_err_open(name):
+    """the same, and the time is up while a read is not answered: the ERR that comes then is the reason"""
+    limit_err(name, 0.05, 'refused the status request')
 
 
 def limit_lost_requests(name):
@@ -1359,14 +1385,22 @@ def off_never_reachable(name):
     b.end()
 
 
-def off_err_always(name):
+def off_err_always(name, answer_at=-0.05, why='did not answer'):
     """every read is answered ERR: not known, so no success, and not sent again"""
     b = Bench(name)
     b.q.ignore_off = 99
     b.q.err_reads = 10 ** 6
     t = time.monotonic()
-    off_failed(b, b.send('PowerOff'), 'did not answer', t, 9.9, 10.5, 1)
+    i = b.send('PowerOff')
+    err_until(b, 10, answer_at)
+    off_failed(b, i, why, t, 9.9, 10.5, 1)
+    b.check('the end was where it should be', len(b.q.held) == 1, b.q.held)
     b.end()
+
+
+def off_err_open(name):
+    """the same, and the time is up while a read is not answered"""
+    off_err_always(name, 0.05, 'refused the status request')
 
 
 def off_many_drops(name):
@@ -1923,7 +1957,7 @@ V012B = [stale_err, stale_unanswered, stale_err_once, stale_mixed, stale_old_ans
 V012 = [off_drop_before, off_drop_after, off_dead, off_refused_once, off_already_not_connected, off_already_first_attempt,
         off_after_slow_on, off_already_connected,
         off_lost_ack, off_err_worked, off_nak_once, off_err_reads, off_lost_reads, off_nak_always, off_ignored,
-        off_ignored_once, off_never_reachable, off_err_always, off_many_drops, off_behind_on_drops, off_mixed,
+        off_ignored_once, off_never_reachable, off_err_always, off_err_open, off_many_drops, off_behind_on_drops, off_mixed,
         off_then_on_by_remote, off_queue_on_first, off_queue_off_first, late_off, late_off_sent_again,
         late_off_sent_again_quick, late_off_again_limit, late_off_then_activity, late_off_then_off_again_after_on,
         notified_false_off, notified_real_off, notified_off_unread, notified_off_no_answer, notified_false_off_then_input]
@@ -1932,7 +1966,7 @@ V011 = [refused_once, refused_several, refused_late, refused_all, refused_alread
         input_drop_not_kept, input_drop_to_standby, input_off_announced, input_err_always]
 NEW = [start_drop, start_drop_refused, start_drop_settle, start_drop_input_sent, start_drop_input_lost, start_unanswered,
        start_err, start_err_input, start_lost_request, start_lost_ack, start_lost_ack_slow, start_dead, start_mixed,
-       start_drop_power_off, start_drop_new_input, limit_gone, limit_silent, limit_err, limit_lost_requests]
+       start_drop_power_off, start_drop_new_input, limit_gone, limit_silent, limit_err, limit_err_open, limit_lost_requests]
 
 
 # ---- settings
@@ -2160,11 +2194,14 @@ def manifest(name):
     b.check('CEC and auto standby are optional only', names[1] == optional and not set(optional) & set(names[0]), names)
     b.check('each name once', len(set(names[0] + names[1])) == len(names[0] + names[1]), names)
     b.check('key codes', all(c['keyCode'] == 'PLUGIN:%s:%s' % (ID, c['name']) for k in d if k.endswith('_commands') for c in d[k]))
-    b.check('only Volume takes a number', [c['name'] for k in d if k.endswith('_commands') for c in d[k] if 'range' in c] == ['Volume'])
-    ids = [(n, b.send(n)) for n in names[0] + names[1] if not n.startswith('Power') and n != 'Volume']
+    b.check('the default commands', names[0] == [
+        'PowerOn', 'PowerOff', 'VolumeUp', 'VolumeDown', 'InputTV', 'InputHDMI', 'RearLevelUp', 'RearLevelDown', 'BassUp', 'BassDown',
+        'VoiceEnhancerOn', 'VoiceEnhancerOff', 'SoundFieldOn', 'SoundFieldOff', 'NightModeOn', 'NightModeOff'], names[0])
+    b.check('none takes a number', not [c for k in d if k.endswith('_commands') for c in d[k] if 'range' in c])
+    ids = [(n, b.send(n)) for n in names[0] + names[1] if not n.startswith('Power')]
     b.check('all known', all('unknown' not in b.reply(i, 12)[2] and b.reply(i)[1] is not None or 'too many' in b.reply(i)[2]
                              for n, i in ids), b.replies)
-    for n in ('RearLevel', 'BassLevel', 'BassMin', 'BassMid', 'BassMax'):
+    for n in ('Volume', 'RearLevel', 'BassLevel', 'BassMin', 'BassMid', 'BassMax'):
         b.fails('there is no ' + n, b.send(n, value=1), 'unknown command')
     b.end()
 
