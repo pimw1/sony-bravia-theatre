@@ -1,4 +1,4 @@
-# Sony BRAVIA Theatre for Harmony-NG
+# Sony BRAVIA Theatre
 
 Control Sony BRAVIA Theatre soundbars and home theatre systems. Tested on the Sony BRAVIA Theatre Quad (HT-A9M2), with expected compatibility for BRAVIA Theatre A9, BRAVIA Theatre Bar 8 and BRAVIA Theatre Bar 9. Uses local TCP control port 33336, with live state.
 
@@ -7,7 +7,6 @@ Control Sony BRAVIA Theatre soundbars and home theatre systems. Tested on the So
 - [Supported hardware](#supported-hardware)
 - [Commands](#commands)
 - [Requirements](#requirements)
-- [Installation](#installation)
 - [Set up the device](#set-up-the-device)
 - [How it behaves](#how-it-behaves)
 - [Limitations and security](#limitations-and-security)
@@ -53,20 +52,7 @@ There are no toggles: sending the same On or Off command twice gives the same re
 - The Sony BRAVIA Theatre system should be on the same network as the Hub, best with a fixed IP address (a DHCP reservation in the router).
 - **External control** turned on in Sony's BRAVIA Connect app: **Settings**, **Network settings**.
 
-The plugin needs no Sony account and no cloud service.
-
-## Installation
-
-1. Download the archive for your Hub's platform from the
-   [v0.2.0 release](https://github.com/pimw1/sony-bravia-theatre/releases/tag/v0.2.0), or [build it](#build-and-test):
-
-   | Hub platform | Archive |
-   | --- | --- |
-   | `v4` | `sony-bravia-theatre-plugin.tar.gz` |
-   | `v4-time64` | `sony-bravia-theatre-plugin-v4-time64.tar.gz` |
-
-   The Hub refuses an archive for the other platform.
-2. In the plugin settings of Harmony-NG, choose **Upload an archive** and select the file.
+The plugin is based on local control.
 
 ## Set up the device
 
