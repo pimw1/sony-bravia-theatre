@@ -18,7 +18,7 @@
  *     and what waits behind it go on over a new connection, up to POWER_ON_MAX_MS after PowerOn began.
  *     An input goes on in the same way for INPUT_PATIENCE_MS after its turn came, and a PowerOff
  *     for POWER_OFF_MAX_MS. A PowerOff is sent again only after a read says that the Quad is on.
- *   - The settings (levels, voice, sound field, night mode, HDMI-CEC, auto standby) are of less weight than
+ *   - The settings (levels, voice, sound field, night mode, HDMI-CEC, auto standby, mute) are of less weight than
  *     power, volume and input: they have a queue of their own that runs only while no other command waits,
  *     and a setting that is not answered says nothing about the connection. They are read when the Quad
  *     is on and settled, never in standby, and after that only notifications and commands change them.
@@ -89,19 +89,20 @@
 #define R_STILL_ON "device did not turn off"
 
 /* From F_SETTING on: the settings, all handled alike */
-enum { F_POWER, F_VOLUME, F_INPUT, F_SETTING, F_REAR = F_SETTING, F_BASS, F_VOICE, F_FIELD, F_NIGHT, F_CEC, F_STANDBY, F_COUNT };
+enum { F_POWER, F_VOLUME, F_INPUT, F_SETTING, F_REAR = F_SETTING, F_BASS, F_VOICE, F_FIELD, F_NIGHT, F_CEC, F_STANDBY,
+       F_MUTE, F_COUNT };
 #define WANT_SETTINGS ((1u << F_COUNT) - (1u << F_SETTING))
 static const char *const s_feature[F_COUNT] = {
     "main.power", "main.volumestep", "main.input", "main.rearvolumestep", "main.bassstep", "audio.voiceenhancer",
-    "audio.soundfield", "audio.nightmode", "hdmi.cec", "system.autostandby",
+    "audio.soundfield", "audio.nightmode", "hdmi.cec", "system.autostandby", "main.mute",
 };
 /* The values of a switch, {off, on}; none: a level */
 static const char *const s_switch[F_COUNT][2] = {
     [F_VOICE] = {"upoff", "upon"}, [F_FIELD] = {"off", "on"}, [F_NIGHT] = {"off", "on"},
-    [F_CEC] = {"off", "on"}, [F_STANDBY] = {"off", "on"},
+    [F_CEC] = {"off", "on"}, [F_STANDBY] = {"off", "on"}, [F_MUTE] = {"off", "on"},
 };
 #define SETTING_UNKNOWN (-128)
-/* step: a level goes up or down by it; else a switch is set to value */
+/* step: a level goes up or down by it, a switch goes to its other value; else a switch is set to value */
 static const struct { const char *cmd; int feature, value, step; } s_setting_cmds[] = {
     {"RearLevelUp", F_REAR, 0, 1},
     {"RearLevelDown", F_REAR, 0, -1},
@@ -117,6 +118,7 @@ static const struct { const char *cmd; int feature, value, step; } s_setting_cmd
     {"HdmiCecOff", F_CEC, 0, 0},
     {"AutoStandbyOn", F_STANDBY, 1, 0},
     {"AutoStandbyOff", F_STANDBY, 0, 0},
+    {"Mute", F_MUTE, 0, 1},
 };
 enum { IN_UNKNOWN = -1, IN_TV, IN_HDMI, IN_OTHER };
 static const struct { const char *cmd, *value, *name; } s_inputs[] = {
@@ -136,7 +138,7 @@ typedef struct {
     int done;                 /* replied; it leaves the queue when no answer is outstanding */
     int target;               /* the input, or the volume a step goes to (-1: not read yet) */
     int delta;
-    int feature;              /* OP_SETTING: which one. With a delta it is a level's step */
+    int feature;              /* OP_SETTING: which one. With a delta it is a level's step or a toggle */
     int conflicts;            /* a step: reads contradicted by a notification */
     int behind_off;           /* a setting queued behind a PowerOff: not for the time after a later PowerOn */
     const char *fail;         /* a setting: why it ends, told when a read says that the Quad is on */
@@ -499,10 +501,11 @@ static int setting_parse(tquad_t *d, int feature, const char *v, int *out) {
     return 1;
 }
 
-/* The Hub has no field for the settings in a state report, so a change is only logged */
+/* The Hub has a field in a state report for mute only, so a change of the others is just logged */
 static void setting_is(tquad_t *d, int feature, int n) {
     if (d->setting[feature] == n) return;
     d->setting[feature] = n;
+    if (feature == F_MUTE) s_dirty = 1;
     if (n == SETTING_UNKNOWN) printf("[*] " ID ": %s is not known\n", s_feature[feature]);
     else if (s_switch[feature][0]) printf("[*] " ID ": %s is %s\n", s_feature[feature], s_switch[feature][n]);
     else printf("[*] " ID ": %s is %d\n", s_feature[feature], n);
@@ -809,10 +812,10 @@ static void op_answer(tquad_t *d, op_t *op, int result, const char *v) {
     }
 }
 
-/* A level that a notification contradicts each time it is read: no step is made from it. 1 when it gave up. */
+/* A level or mute that a notification contradicts each time it is read: no step is made from it. 1 when it gave up. */
 static int step_conflict(op_t *op) {
     if (++op->conflicts <= CONFLICT_MAX) return 0;
-    op_reply(op, 0, "the level keeps changing");
+    op_reply(op, 0, s_switch[op->feature][0] ? "the setting keeps changing" : "the level keeps changing");
     return 1;
 }
 
@@ -880,6 +883,11 @@ static void setting_answer(tquad_t *d, op_t *op, int result) {
     case ST_READ:
         if (d->newer & (1u << op->feature)) {
             if (!step_conflict(op)) op_go(op, ST_READ, CONFLICT_GAP_MS);
+            return;
+        }
+        if (s_switch[op->feature][0]) { /* a toggle: the other one than was just read */
+            op->target = !known;
+            op_go(op, ST_SET, 0);
             return;
         }
         if (abs(known + op->delta) > LEVEL_MAX) {
@@ -991,9 +999,9 @@ static void dev_command(tquad_t *d, const plg_msg_t *m) {
         return;
     }
     for (size_t i = 0; i < sizeof(s_setting_cmds) / sizeof(s_setting_cmds[0]); i++) {
-        int step = s_setting_cmds[i].step;
+        int step = s_setting_cmds[i].step, is_level = !s_switch[s_setting_cmds[i].feature][0];
         if (!plg_streq(c, s_setting_cmds[i].cmd)) continue;
-        if (step ? !m->is_release && !m->stale : plg_once(m))
+        if (is_level ? !m->is_release && !m->stale : plg_once(m)) /* a held key: a toggle once */
             add_setting(d, m, s_setting_cmds[i].feature, s_setting_cmds[i].value, step);
         return;
     }
@@ -1524,6 +1532,8 @@ static void report(void) {
         p = add(b, sizeof(b), p, "%s{\"device\":\"%s\",\"available\":%s,\"power\":\"%s\"", count++ ? "," : "", esc,
                 d->sock >= 0 ? "true" : "false", power < 0 ? "unknown" : power ? "on" : "off");
         if (d->volume >= 0) p = add(b, sizeof(b), p, ",\"volume\":%d.%02d", d->volume / 100, d->volume % 100);
+        if (power == 1 && d->setting[F_MUTE] != SETTING_UNKNOWN)
+            p = add(b, sizeof(b), p, ",\"muted\":%s", d->setting[F_MUTE] ? "true" : "false");
         /* null in standby, while starting and for a source that is not in the device's list */
         const char *name = d->input != IN_TV && d->input != IN_HDMI ? "" :
                            d->ninputs ? d->input_name[d->input] : s_inputs[d->input].name;

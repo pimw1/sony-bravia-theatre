@@ -36,6 +36,7 @@
       { "name": "PowerOff", "keyCode": "PLUGIN:sony-bravia-theatre:PowerOff" },
       { "name": "VolumeUp", "keyCode": "PLUGIN:sony-bravia-theatre:VolumeUp" },
       { "name": "VolumeDown", "keyCode": "PLUGIN:sony-bravia-theatre:VolumeDown" },
+      { "name": "Mute", "keyCode": "PLUGIN:sony-bravia-theatre:Mute" },
       { "name": "InputTV", "keyCode": "PLUGIN:sony-bravia-theatre:InputTV" },
       { "name": "InputHDMI", "keyCode": "PLUGIN:sony-bravia-theatre:InputHDMI" },
       { "name": "RearLevelUp", "keyCode": "PLUGIN:sony-bravia-theatre:RearLevelUp" },

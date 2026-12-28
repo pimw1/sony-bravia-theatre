@@ -11,12 +11,12 @@
       "description": "Control Sony BRAVIA Theatre soundbars and home theatre systems. Tested on the Sony BRAVIA Theatre Quad (HT-A9M2), with expected compatibility for BRAVIA Theatre A9, BRAVIA Theatre Bar 8 and BRAVIA Theatre Bar 9.",
       "homepage": "https://github.com/pimw1/sony-bravia-theatre",
       "download_url": "https://github.com/pimw1/sony-bravia-theatre/releases/download/v0.2.0/sony-bravia-theatre-plugin.tar.gz",
-      "sha256": "47328bad31ac4ac478dfd0173cc488963fb2a73374d59b6fec3db6fd3ffed84a",
+      "sha256": "b2c7eb73e174291ed134edcea073b8cae0f17090214ea287f6877f79e9950621",
       "next": [
         {
           "version": "0.2.0",
           "download_url": "https://github.com/pimw1/sony-bravia-theatre/releases/download/v0.2.0/sony-bravia-theatre-plugin-v4-time64.tar.gz",
-          "sha256": "1a04e564c9dbf62adfd3f193d4072a5c8264fb9af5eb675962336b11d322a588",
+          "sha256": "96e557b27c4536624505799a806166ad5f226ab12e31f3ca6cbc54e7878390f9",
           "min_harmony_version": "4.1.0",
           "platform": "v4-time64"
         }
@@ -54,6 +54,10 @@
           {
             "name": "VolumeDown",
             "keyCode": "PLUGIN:sony-bravia-theatre:VolumeDown"
+          },
+          {
+            "name": "Mute",
+            "keyCode": "PLUGIN:sony-bravia-theatre:Mute"
           },
           {
             "name": "InputTV",
