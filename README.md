@@ -23,8 +23,6 @@ Control Sony BRAVIA Theatre soundbars and home theatre systems. Tested on the So
 | BRAVIA Theatre Bar 8 (HT-A8000) | Expected to work, not tested |
 | BRAVIA Theatre Bar 9 (HT-A9000) | Expected to work, not tested |
 
-See below the supported commands.
-
 ## Commands
 
 A new device has all **Default** commands. **Optional** commands are not on it until you add them from the plugin's
