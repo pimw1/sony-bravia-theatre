@@ -57,8 +57,8 @@ The plugin needs no Sony account and no cloud service.
 
 ## Installation
 
-1. Get the archive for your Hub's platform from the
-   [releases](https://github.com/pimw1/sony-bravia-theatre/releases), once there is one, or [build it](#build-and-test):
+1. Download the archive for your Hub's platform from the
+   [v0.2.0 release](https://github.com/pimw1/sony-bravia-theatre/releases/tag/v0.2.0), or [build it](#build-and-test):
 
    | Hub platform | Archive |
    | --- | --- |
