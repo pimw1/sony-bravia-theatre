@@ -74,7 +74,8 @@ The details below were measured on the Quad (HT-A9M2).
 - **One at a time.** Commands are carried out in order. An input sent after `PowerOn` waits until the system has
   started, and then 1 second more, because the system often selects TV by itself during a start.
 - **Retries.** `PowerOn` keeps trying for 15 seconds, `PowerOff` for 10 seconds and an input for 4.5 seconds, also over a
-  new connection. The Hub waits 5 seconds for a reply; the reported state still shows a later result.
+  new connection. The Hub waits 5 seconds for a reply; the reported state still shows a later result. If the system
+  refuses `PowerOn`, it is not sent again: the command fails if the system still reads as off 3 seconds later.
 - **Standby.** Only `PowerOn` turns the system on. In standby, all commands but `PowerOn` and `PowerOff` fail with
   `device is in standby`.
 - **Replaced commands.** A later input replaces a different one that is still waiting. `PowerOff` cancels waiting inputs,

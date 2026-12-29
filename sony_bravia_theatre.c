@@ -47,6 +47,7 @@
 #endif
 #define POWER_ON_RESEND_MS 1500    /* a PowerOn without ACK is sent again no sooner, after a read says "off" */
 #define POWER_ON_SENDS 3
+#define POWER_ON_REFUSED_MS 3000   /* a refused PowerOn has failed when a read still says "off" so long after it */
 #define START_RECONNECT_MS 250     /* between connection attempts while a start is followed */
 #define POWER_OFF_MAX_MS 10000     /* all of a PowerOff, over every connection it needs */
 #define POWER_OFF_RESEND_MS 1500   /* sent again no sooner, after a read says "on"; "off" shows within 70 ms */
@@ -146,10 +147,11 @@ typedef struct {
     int tries, checks, lost;
     int in_start;             /* a PowerOn that began, or a command queued behind one */
     int resumed;              /* it was carried over to a new connection */
-    int look_first;           /* input: sent, and what it did is not known: read before sending again */
+    int look_first;           /* input: sent, and what it did is not known: read before sending again.
+                               * PowerOn: this read comes instead of the request, on a connection that may be dead */
     int unread;               /* PowerOff: the last read gave nothing */
-    int refused;              /* input, PowerOff: the last request was answered NAK or ERR */
-    int acked;                /* PowerOn: the Quad has it, never sent again */
+    int refused;              /* input, PowerOff, the first PowerOn: the last request was answered NAK or ERR */
+    int acked;                /* PowerOn: the Quad has it or refused it, never sent again */
     uint64_t sent_ms;
     uint64_t next_ms, until_ms;
 } op_t;
@@ -237,8 +239,9 @@ static void op_begin(tquad_t *d) {
     if (op->kind == OP_ON) {
         d->start_until_ms = op->until_ms = now + POWER_ON_MAX_MS;
         op->in_start = 1;
-        /* no connection: the Quad may be on by the time there is one, so read first */
-        op->step = d->sock < 0 || d->connecting ? ST_CHECK : ST_SET;
+        /* no connection: the Quad may be on by the time there is one, so read first. The same when it was on */
+        op->look_first = d->sock >= 0 && !d->connecting && d->power == 1;
+        op->step = d->sock < 0 || d->connecting || op->look_first ? ST_CHECK : ST_SET;
     } else if (op->kind == OP_OFF) {
         op->until_ms = now + POWER_OFF_MAX_MS;
         op->step = d->sock < 0 || d->connecting ? ST_CHECK : ST_SET;
@@ -263,8 +266,10 @@ static void carry_over(tquad_t *d, const char *reason) {
         op->resumed = 1;
         op->next_ms = 0;
         op->checks = 0;
-        if (op->kind == OP_ON || op->kind == OP_OFF) op->step = ST_CHECK;
-        else {
+        if (op->kind == OP_ON || op->kind == OP_OFF) {
+            op->step = ST_CHECK;
+            op->look_first = 0;
+        } else {
             op->step = ST_GATE;
             if (op->kind == OP_INPUT && op->tries > 0) op->look_first = 1;
         }
@@ -628,8 +633,11 @@ static void message(tquad_t *d, const char *msg) {
     }
     if (strcmp(type, "result") != 0 || !d->req_id || plg_json_int(msg, "id", 0) != d->req_id) return;
     d->lost = 0;
-    answer(d, !v[0] || strcmp(v, "NAK") == 0 || strcmp(v, "ERR") == 0 || (d->req_set && strcmp(v, "ACK") != 0)
-                  ? A_REFUSED : A_OK, v);
+    int result = !v[0] || strcmp(v, "NAK") == 0 || strcmp(v, "ERR") == 0 || (d->req_set && strcmp(v, "ACK") != 0)
+                     ? A_REFUSED : A_OK;
+    if (result == A_REFUSED && d->req_set && d->req_op == REQ_OP && d->nops && d->ops[0].kind == OP_ON)
+        printf("[-] " ID ": PowerOn refused, the answer: %.200s\n", msg);
+    answer(d, result, v);
 }
 
 /* Every whole object in rx, however the Quad joined or split them */
@@ -726,6 +734,7 @@ static void op_answer(tquad_t *d, op_t *op, int result, const char *v) {
     uint64_t now = plg_mono_ms();
     if (op->done) return;
     if (op->step != ST_SET) op->unread = result != A_OK;
+    if (op->kind == OP_ON) op->look_first = 0; /* answered: the connection works */
     if (result != A_OK && op->step != ST_SET && is_patient(d, op)) {
         if (result == A_LOST) op->lost++;
         op->next_ms = now + POWER_POLL_MS; /* the read is made again until the command's time is up */
@@ -769,7 +778,11 @@ static void op_answer(tquad_t *d, op_t *op, int result, const char *v) {
         } else if (result == A_REFUSED && op->kind == OP_OFF) { /* it may have been carried out all the same */
             op->refused = 1;
             op_go(op, ST_CHECK, POWER_POLL_MS);
-        } else if (result == A_REFUSED && (op->kind != OP_ON || op->tries == 1)) {
+        } else if (result == A_REFUSED && op->kind == OP_ON && op->tries == 1) {
+            /* it may be on already, or be starting by itself (HDMI-CEC): a read tells */
+            op->refused = op->acked = 1;
+            op_go(op, ST_CHECK, POWER_POLL_MS);
+        } else if (result == A_REFUSED && op->kind != OP_ON) {
             op_reply(op, 0, "device refused the command");
         } else {
             op->acked = result != A_LOST; /* a second PowerOn refused: the first may be under way */
@@ -796,6 +809,8 @@ static void op_answer(tquad_t *d, op_t *op, int result, const char *v) {
                 /* a PowerOff right behind it wants what was just read. What waited in between it cancelled */
                 for (; op < d->ops + d->nops && (op->done || op->kind == OP_OFF); op++) op_reply(op, 1, NULL);
             } else if (d->power == (op->kind == OP_ON)) op_reply(op, 1, NULL);
+            else if (op->kind == OP_ON && op->refused && now - op->sent_ms >= POWER_ON_REFUSED_MS)
+                op_reply(op, 0, "device refused the command");
             else if (now >= op->until_ms) op_reply(op, 0, op->kind == OP_ON ? "device did not turn on" : R_STILL_ON);
             else if (op->kind == OP_OFF && (!op->tries || now - op->sent_ms >= POWER_OFF_RESEND_MS)) {
                 /* a fresh read says on, long enough after the last request */
@@ -1084,9 +1099,11 @@ static void dev_tick(tquad_t *d) {
         int is_setting = d->req_feature >= F_SETTING; /* no sign of a dead connection */
         printf("[-] " ID ": no answer about %s\n", s_feature[d->req_feature]);
         if (d->req_op == REQ_STATUS && !is_setting) d->want |= 1u << d->req_feature;
-        /* an unanswered PowerOn or PowerOff: the connection may be dead since long, a new one tells soonest */
-        int power_set = d->req_op == REQ_OP && d->req_set && d->nops && !d->ops[0].done &&
-                        (d->ops[0].kind == OP_ON || d->ops[0].kind == OP_OFF);
+        /* an unanswered PowerOn or PowerOff, or the read instead of a PowerOn: the connection may be dead since
+         * long, a new one tells soonest */
+        int power_set = d->req_op == REQ_OP && d->nops && !d->ops[0].done &&
+                        ((d->req_set && (d->ops[0].kind == OP_ON || d->ops[0].kind == OP_OFF)) ||
+                         (d->ops[0].kind == OP_ON && d->ops[0].look_first));
         if (!is_setting && (++d->lost >= LOST_MAX || power_set)) {
             d->connect_next_ms = now + CONNECT_RETRY_MS;
             conn_lost(d, R_LOST);

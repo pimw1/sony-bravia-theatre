@@ -42,6 +42,7 @@ class FakeQuad:
         self.err_hold = None                            # (from, until): the first ERR to a command's read after from waits until
         self.held, self.asked_at = [], 0
         self.dead = set()                               # connections that take data and never answer
+        self.refuse_on = None                           # the answer to a PowerOn while it is on or starting, None: ACK
         self.err_sets = 0                               # so many inputs carried out, but answered ERR
         self.lose_off = self.lose_off_ack = 0           # so many PowerOff requests lost / carried out without ACK
         self.err_off = 0                                # carried out, but answered ERR
@@ -164,6 +165,9 @@ class FakeQuad:
                 if self.lose_on_ack:
                     self.lose_on_ack -= 1
                     self.start()
+                    return
+                if self.refuse_on and (self.s[P] == 'on' or self.starting):
+                    self.tx(c, {'id': m['id'], 'type': 'result', 'value': self.refuse_on})
                     return
             if m['type'] == 'get' and self.lose_reads:
                 self.lose_reads -= 1
@@ -534,8 +538,162 @@ def power_on_refused(name):
     b = Bench(name, power='off')
     b.q.nak = 1
     on, i = b.send('PowerOn'), b.send('InputTV')
-    b.fails('PowerOn with NAK', on, 'refused')
+    t = b.fails('PowerOn with NAK', on, 'device refused the command')
+    b.check('after 3 s of reads that say off', 2.9 <= t - b.q.sets(P)[0][0] <= 3.6, t - b.q.sets(P)[0][0])
     b.fails('the queued input', i, STANDBY)
+    b.check('the answer is logged', b.logged('PowerOn refused, the answer: {') == 1 and b.logged('"value":"NAK"') == 1)
+    b.end(power_on=1)
+
+
+# ---- PowerOn while the Quad is on or starts by itself, over a connection that is there
+
+def found_on(name, **quad):
+    """on, read so, and it refuses a PowerOn"""
+    b = Bench(name, inp='tv', **quad)
+    b.q.on_at = time.monotonic() - 5
+    b.q.refuse_on = 'NAK'
+    return b
+
+
+def on_already(name):
+    """known to be on: a read, no PowerOn"""
+    b = found_on(name)
+    t = time.monotonic()
+    t_on, _ = started(b, *pair(b), sends=0)
+    b.check('PowerOn within 0.5 s', t_on - t < 0.5, t_on - t)
+    b.check('power was read first', b.q.log[0][1:3] == ('get', P), b.q.log[:3])
+
+
+def on_unnoticed(name, answer='NAK'):
+    """it went on without a word: the PowerOn is refused, and a read says on"""
+    b = Bench(name, power='off', inp='tv')
+    b.q.refuse_on = answer
+    b.q.set(P, 'on', tell=False)
+    on, i = pair(b)
+    b.ok('PowerOn', on, 1)
+    b.check('the answer is logged', b.logged('PowerOn refused, the answer: {') == 1 and b.logged('"value":"%s"' % answer) == 1)
+    started(b, on, i)
+
+
+def on_unnoticed_err(name):
+    on_unnoticed(name, 'ERR')
+
+
+def on_starting(name, answer='NAK', drop=False):
+    """another device turned it on (HDMI-CEC): power still reads off, and the PowerOn is refused"""
+    b = Bench(name, power='off', boot=2.0)
+    b.q.refuse_on = answer
+    b.q.start()
+    time.sleep(0.3)
+    on, i = pair(b)
+    if drop:
+        wait_for(lambda: b.q.sets(P))
+        time.sleep(0.2)
+        b.q.drop()
+    started(b, on, i)
+
+
+def on_starting_err(name):
+    on_starting(name, 'ERR')
+
+
+def on_starting_drop(name):
+    """the connection is lost after the refusal: not sent again on the next one"""
+    on_starting(name, drop=True)
+
+
+def on_no_more(name):
+    """it went off without a word: the read says so, and PowerOn is sent"""
+    b = Bench(name)
+    b.q.set(P, 'off', tell=False)
+    on, i = pair(b)
+    started(b, on, i)
+    b.check('power was read before PowerOn', b.q.log[0][1:3] == ('get', P), b.q.log[:3])
+
+
+def on_already_err(name):
+    """ERR to the first reads: read again, no PowerOn"""
+    b = found_on(name)
+    b.q.err_reads = 3
+    started(b, *pair(b), sends=0)
+    b.check('ERR was given', b.q.reads['ERR'] == 3, b.q.reads)
+
+
+def on_already_lost(name):
+    """the first read is not answered: a new connection at once, as for a PowerOn that is not answered"""
+    b = found_on(name)
+    n = b.q.accepted
+    b.q.lose_reads = 1
+    t = time.monotonic()
+    t_on, _ = started(b, *pair(b), sends=0)
+    b.check('one new connection', b.q.accepted == n + 1, b.q.accepted)
+    b.check('PowerOn within 2 s', t_on - t < 2, t_on - t)
+
+
+def on_already_dead(name):
+    """the connection died without a word while it was on"""
+    b = found_on(name)
+    b.q.dead.update(b.q.clients)
+    t = time.monotonic()
+    t_on, _ = started(b, *pair(b), sends=0)
+    b.check('PowerOn within 2 s', t_on - t < 2, t_on - t)
+
+
+def on_no_more_dead(name):
+    """the same, and it went off meanwhile"""
+    b = Bench(name)
+    b.q.dead.update(b.q.clients)
+    b.q.set(P, 'off', tell=False)
+    t = time.monotonic()
+    t_on, _ = started(b, *pair(b))
+    b.check('PowerOn within 3.5 s', t_on - t < 3.5, t_on - t)
+
+
+def refused_unread(name, fault, why, why_behind):
+    """a PowerOn that is refused, and then no read that works: given up at 15 s, with all that waits behind it"""
+    b = Bench(name, power='off')
+    b.q.nak = 1
+    t = time.monotonic()
+    on, i = pair(b)
+    n = b.send('NightModeOn')
+    fault(b)
+    limit(b, on, i, t, why, why_behind)
+    b.fails('the queued setting', n, why_behind, 5)
+    b.check('the PowerOn was refused', b.logged('PowerOn refused, the answer: {') == 1)
+    b.q.err_reads = b.q.lose_reads = 0
+    b.check('read again later', wait_for(lambda: b.last().get('power') == 'off' and b.last()['available'], 9), b.last())
+    time.sleep(1)
+    b.check('nothing is carried out afterwards', len(b.q.sets()) == 1 and b.q.s[P] == 'off', b.q.sets())
+    b.end(power_on=1)
+
+
+def refused_unread_err(name):
+    """ERR to every read"""
+    refused_unread(name, lambda b: err_until(b, 15, -0.05), 'did not turn on', 'refused the status request')
+
+
+def refused_unread_lost(name):
+    """no answer to any read, over each new connection"""
+    def fault(b):
+        wait_for(lambda: b.q.sets(P))
+        b.q.lose_reads = 10 ** 6
+    refused_unread(name, fault, 'did not answer', 'did not answer')
+
+
+def refused_unread_then_off(name):
+    """ERR for 2 s, and then reads that say off: not sent again, and refused after 3 s"""
+    b = Bench(name, power='off')
+    b.q.nak = 1
+    on, i = pair(b)
+    wait_for(lambda: b.q.sets(P))
+    b.q.err_reads = 10 ** 6
+    time.sleep(2)
+    b.q.err_reads = 0
+    t = b.fails('PowerOn', on, 'device refused the command')
+    b.check('after 3 s', 2.9 <= t - b.q.sets(P)[0][0] <= 3.6, t - b.q.sets(P)[0][0])
+    b.check('ERR was given', b.q.reads['ERR'] > 5, b.q.reads)
+    b.fails('the queued input', i, STANDBY)
+    b.check('no input request sent', not b.q.sets(I), b.q.sets(I))
     b.end(power_on=1)
 
 
@@ -3089,12 +3247,15 @@ def volume_order(name):
 
 
 VOLUME = [volume_set, volume_invalid, volume_faults, volume_connection, volume_power, volume_order]
+POWER_ON = [on_already, on_unnoticed, on_unnoticed_err, on_starting, on_starting_err, on_starting_drop, on_no_more,
+            on_already_err, on_already_lost, on_already_dead, on_no_more_dead, refused_unread_err, refused_unread_lost,
+            refused_unread_then_off]
 SETTING = [mute_toggle, mute_unknown, mute_faults, mute_notified, mute_meanwhile, mute_presses, mute_power, mute_connection,
            cycle_all, cycle_remote, note_late, note_start, conflict_bound, off_at_read, lost_step, eaten_next, level_steps, level_unknown, level_notifications, level_missed, level_together,
            level_notified_meanwhile, level_faults, level_held, level_connection, subwoofer, switches, switch_notifications, manifest, settings_read, settings_standby, settings_silent, setting_results, setting_gives_way, setting_queue, setting_connection]
 ALL = [standby, standby_unnoticed, standby_after_ack, queued, queued_tv, queued_from_tv, queued_slow_start, queued_latest,
        never_on, power_on_refused, sony_remote, retry, retry_after_start, lost_answers, framing, volume, power_off,
-       reconnect, unreachable, reports, slow_start] + NEW + V011 + V012 + V012B + VOLUME + SETTING
+       reconnect, unreachable, reports, slow_start] + NEW + V011 + V012 + V012B + POWER_ON + VOLUME + SETTING
 
 
 def run(fn):
