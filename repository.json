@@ -5,14 +5,14 @@
     {
       "id": "sony-bravia-theatre",
       "name": "Sony BRAVIA Theatre",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "platform": "v4-time64",
       "min_harmony_version": "4.1.0",
       "author": "Harmony-NG Community",
       "description": "Control Sony BRAVIA Theatre soundbars and home theatre systems. Tested on the Sony BRAVIA Theatre Quad (HT-A9M2), with expected compatibility for HT-A9, BRAVIA Theatre Bar 8 and BRAVIA Theatre Bar 9. Uses local TCP control port 33336, with live state.",
       "homepage": "https://github.com/pimw1/sony-bravia-theatre",
-      "download_url": "https://github.com/pimw1/sony-bravia-theatre/releases/download/v0.2.2/sony-bravia-theatre-plugin-v4-time64.tar.gz",
-      "sha256": "9afb15658d9a329650509ce4df4725ede9749da19d001bed7d978df5097800a6",
+      "download_url": "https://github.com/pimw1/sony-bravia-theatre/releases/download/v0.2.3/sony-bravia-theatre-plugin-v4-time64.tar.gz",
+      "sha256": "ade3edfe9bb88f767ec50f3b28bfb76ad69c183049e9acb61620e11df9a07b38",
       "device_definition": {
         "device_type": "sony_bravia_theatre",
         "display_name": "Sony BRAVIA Theatre",
